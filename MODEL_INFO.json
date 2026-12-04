@@ -1,0 +1,44 @@
+{
+  "artifact": "model_final_class_weighting.joblib",
+  "artifact_type": "scikit-learn Pipeline",
+  "pipeline_steps": [
+    "tfidf",
+    "logreg"
+  ],
+  "vectorizer": {
+    "type": "TfidfVectorizer",
+    "ngram_range": [
+      1,
+      2
+    ],
+    "max_features": 50000,
+    "min_df": 2,
+    "sublinear_tf": true,
+    "lowercase": true
+  },
+  "classifier": {
+    "type": "LogisticRegression",
+    "class_weight": "balanced",
+    "C": 10,
+    "max_iter": 2000,
+    "solver": "lbfgs",
+    "random_state": 42
+  },
+  "classes": [
+    "negatif",
+    "netral",
+    "positif"
+  ],
+  "stemming": "Tidak digunakan pada aplikasi; preprocessing inferensi tidak memakai Sastrawi.",
+  "provenance_note": "Artefak fitted Pipeline yang sudah disertakan dalam ZIP sumber. Data training dan laporan evaluasi asal tidak disertakan bersama artefak ini; jangan menganggap metrik notebook sebagai metrik artefak tanpa verifikasi terpisah.",
+  "complaint_analysis": {
+    "topic_modeling": "BERTopic",
+    "topic_keyword_extraction": "c-TF-IDF (internal BERTopic ClassTfidfTransformer)",
+    "category_mapping": "Keyword-Based Classification",
+    "embedding": "TF-IDF + TruncatedSVD",
+    "dimensionality_reduction": "UMAP",
+    "clustering": "HDBSCAN",
+    "preprocessing": "Light preprocessing without Sastrawi",
+    "run_mode": "On demand after sentiment prediction"
+  }
+}
