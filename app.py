@@ -563,27 +563,8 @@ h5 { font-size: 1rem !important; margin-top: 1.1rem !important; }
 }
 """
 
-
-CSS_PERBAIKAN_2 = """
-/* Kotak notifikasi: latar terang + teks gelap, apa pun tema Streamlit */
-[data-testid="stAlert"], [data-testid="stAlertContainer"], div[data-baseweb="notification"] {
-    background: #EAF1FB !important; border: 1px solid #C9DAF2 !important; border-radius: 12px !important; box-shadow: none !important;
-}
-[data-testid="stAlert"]:has([data-testid="stAlertContentWarning"]), [data-testid="stAlertContainer"]:has([data-testid="stAlertContentWarning"]) { background: #FFF5E0 !important; border-color: #F3D9A0 !important; }
-[data-testid="stAlert"]:has([data-testid="stAlertContentSuccess"]), [data-testid="stAlertContainer"]:has([data-testid="stAlertContentSuccess"]) { background: #E8F6EC !important; border-color: #BFE3CA !important; }
-[data-testid="stAlert"]:has([data-testid="stAlertContentError"]), [data-testid="stAlertContainer"]:has([data-testid="stAlertContentError"]) { background: #FDECEA !important; border-color: #F5C2BD !important; }
-[data-testid="stAlert"] *, [data-testid="stAlertContainer"] * { color: #202A44 !important; -webkit-text-fill-color: #202A44 !important; opacity: 1 !important; }
-[data-testid="stAlert"] a, [data-testid="stAlert"] strong { color: #243B7A !important; -webkit-text-fill-color: #243B7A !important; }
-/* Bulatan radio: input adalah anak pertama, jadi sembunyikan semua div selain teks */
-[data-testid="stSidebar"] .st-key-menu_navigasi [role="radiogroup"] label > div:not([data-testid="stMarkdownContainer"]),
-[data-testid="stSidebar"] .st-key-mode_analisis [role="radiogroup"] label > div:not([data-testid="stMarkdownContainer"]) { display: none !important; }
-/* Area utama tetap terang */
-html, body, .stApp, [data-testid="stAppViewContainer"], [data-testid="stMain"] { background: #F5F7FA !important; color-scheme: light !important; }
-[data-testid="stSidebar"], [data-testid="stSidebar"] > div { background: #FFFFFF !important; }
-"""
-
 CSS_BERSIH = CSS_DESAIN.replace("<style>", "").replace("</style>", "")
-st.html("<style>\n" + STYLE_ROOT + "\n" + CSS_BERSIH + "\n" + CSS_DASHBOARD_REFERENCE + "\n" + CSS_NAVBAR_BIRU + "\n" + CSS_HEADER_AMAN + "\n" + CSS_KONTRAS_LIGHT + "\n" + CSS_CHAT_RAPI + "\n" + CSS_LIGHT_SOFT + "\n" + CSS_PERBAIKAN_TAMPILAN + "\n" + CSS_PERBAIKAN_2 + "\n</style>")
+st.html("<style>\n" + STYLE_ROOT + "\n" + CSS_BERSIH + "\n" + CSS_DASHBOARD_REFERENCE + "\n" + CSS_NAVBAR_BIRU + "\n" + CSS_HEADER_AMAN + "\n" + CSS_KONTRAS_LIGHT + "\n" + CSS_CHAT_RAPI + "\n" + CSS_LIGHT_SOFT + "\n" + CSS_PERBAIKAN_TAMPILAN + "\n</style>")
 
 
 
