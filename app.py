@@ -468,9 +468,121 @@ CSS_NAVBAR_BIRU = """
 }
 """
 
-CSS_BERSIH = CSS_DESAIN.replace("<style>", "").replace("</style>", "")
-st.html("<style>\n" + STYLE_ROOT + "\n" + CSS_BERSIH + "\n" + CSS_DASHBOARD_REFERENCE + "\n" + CSS_NAVBAR_BIRU + "\n" + CSS_HEADER_AMAN + "\n" + CSS_KONTRAS_LIGHT + "\n" + CSS_CHAT_RAPI + "\n" + CSS_LIGHT_SOFT + "\n</style>")
+CSS_PERBAIKAN_TAMPILAN = """
+/* ===================================================
+   PERBAIKAN TAMPILAN: semua teks terlihat, layout rapi
+   =================================================== */
 
+/* Ruang atas konten: cukup untuk toolbar Streamlit, tidak berlebihan */
+[data-testid="stMainBlockContainer"], .block-container {
+    padding-top: 4.6rem !important;
+    padding-bottom: 3rem !important;
+}
+
+/* Hero ringkas dan tidak terpotong */
+.hero-card { min-height: 0 !important; padding: 1.2rem 1.5rem !important; align-items: flex-start !important; }
+.hero-card h2 { margin: .2rem 0 .35rem !important; font-size: 1.8rem !important; line-height: 1.2 !important; }
+.hero-card p { max-width: 780px; font-size: .95rem; }
+.hero-card .status-pill { align-self: flex-start; }
+
+/* Metric: label, nilai, delta tidak boleh terpotong (...) */
+[data-testid="stMetric"], [data-testid="stMetric"] > div { overflow: visible !important; }
+[data-testid="stMetricLabel"], [data-testid="stMetricLabel"] *,
+[data-testid="stMetricValue"], [data-testid="stMetricValue"] *,
+[data-testid="stMetricDelta"], [data-testid="stMetricDelta"] * {
+    white-space: normal !important;
+    overflow: visible !important;
+    text-overflow: clip !important;
+    word-break: break-word !important;
+    max-width: 100% !important;
+}
+[data-testid="stMetricLabel"] p { font-size: .84rem !important; line-height: 1.35 !important; color: #667085 !important; }
+[data-testid="stMetricValue"] { font-size: 1.6rem !important; line-height: 1.25 !important; }
+[data-testid="stMetricDelta"] svg { display: none !important; }
+[data-testid="stMetricDelta"], [data-testid="stMetricDelta"] * { color: #475467 !important; font-size: .8rem !important; }
+[data-testid="stMetric"] { min-height: 108px !important; height: auto !important; }
+
+/* Sidebar: teks membungkus, judul rapi */
+[data-testid="stSidebar"] h1 { font-size: 1.7rem !important; margin: 0 0 .2rem !important; }
+[data-testid="stSidebar"] [data-testid="stCaptionContainer"],
+[data-testid="stSidebar"] [data-testid="stCaptionContainer"] * { white-space: normal !important; line-height: 1.45 !important; }
+[data-testid="stSidebar"] [data-testid="stMarkdownContainer"] p { white-space: normal !important; }
+
+/* Navigasi: sembunyikan bulatan radio bawaan agar tampil sebagai menu */
+[data-testid="stSidebar"] .st-key-menu_navigasi [role="radiogroup"] label > div:first-child:not([data-testid="stMarkdownContainer"]) { display: none !important; }
+[data-testid="stSidebar"] .st-key-menu_navigasi [role="radiogroup"] label p { margin: 0 !important; font-size: 14px !important; white-space: normal !important; }
+
+/* Pilihan 1 Periode / 2 Periode: segmented control */
+[data-testid="stSidebar"] .st-key-mode_analisis [role="radiogroup"] { display: flex !important; flex-direction: row !important; gap: 6px !important; width: 100% !important; }
+[data-testid="stSidebar"] .st-key-mode_analisis [role="radiogroup"] label {
+    flex: 1 1 0 !important; justify-content: center !important; text-align: center !important;
+    padding: .45rem .3rem !important; margin: 0 !important; min-height: 38px !important;
+    background: #F1F4FA !important; border: 1px solid #D7E1F0 !important; border-left: 1px solid #D7E1F0 !important; border-radius: 9px !important;
+}
+[data-testid="stSidebar"] .st-key-mode_analisis [role="radiogroup"] label > div:first-child:not([data-testid="stMarkdownContainer"]) { display: none !important; }
+[data-testid="stSidebar"] .st-key-mode_analisis [role="radiogroup"] label p { margin: 0 !important; font-size: 13px !important; font-weight: 600 !important; }
+[data-testid="stSidebar"] .st-key-mode_analisis [role="radiogroup"] label:has(input:checked) {
+    background: #243B7A !important; border-color: #243B7A !important; border-left: 1px solid #243B7A !important;
+}
+[data-testid="stSidebar"] .st-key-mode_analisis [role="radiogroup"] label:has(input:checked),
+[data-testid="stSidebar"] .st-key-mode_analisis [role="radiogroup"] label:has(input:checked) * { color: #FFFFFF !important; }
+
+/* Tombol: teks selalu terbaca, termasuk saat nonaktif (sebelumnya putih di atas abu-abu) */
+.stButton > button:disabled, .stButton > button:disabled * {
+    background: #E5E9F0 !important; border-color: #E5E9F0 !important;
+    color: #667085 !important; -webkit-text-fill-color: #667085 !important; opacity: 1 !important;
+}
+.stButton > button p, .stDownloadButton > button p { white-space: normal !important; margin: 0 !important; }
+.stDownloadButton > button:disabled, .stDownloadButton > button:disabled * { color: #98A2B3 !important; -webkit-text-fill-color: #98A2B3 !important; opacity: 1 !important; }
+
+/* Dropdown / select / expander */
+[data-baseweb="select"] div, [data-baseweb="select"] span { color: #202A44 !important; }
+[data-baseweb="popover"] *, [role="listbox"] * { color: #202A44 !important; }
+[role="option"]:hover, [role="option"][aria-selected="true"] { background: #EEF3FA !important; }
+[data-testid="stExpander"] summary, [data-testid="stExpander"] summary * { color: #202A44 !important; white-space: normal !important; }
+[data-testid="stExpander"] summary svg { color: #243B7A !important; }
+[data-testid="stSlider"] * { color: #202A44 !important; }
+[data-testid="stJson"], [data-testid="stJson"] * { color: #202A44 !important; }
+[data-testid="stCode"] pre, [data-testid="stCode"] code { white-space: pre-wrap !important; word-break: break-word !important; }
+
+/* Tabel HTML (teks panjang membungkus, tidak terpotong) */
+.tbl-wrap { overflow-x: auto; background: #FFFFFF; border-radius: 14px; box-shadow: 0 5px 20px rgba(36,59,122,.06); margin: .4rem 0 1.1rem; }
+.tbl-wrap table { width: 100%; border-collapse: collapse; font-size: .86rem; color: #202A44; }
+.tbl-wrap th { background: #EEF3FA; color: #243B7A; text-align: left; padding: .65rem .8rem; font-weight: 700; vertical-align: bottom; white-space: normal; }
+.tbl-wrap td { padding: .65rem .8rem; border-top: 1px solid #E8ECF2; vertical-align: top; line-height: 1.5; white-space: normal; word-break: break-word; color: #202A44; }
+.tbl-wrap tbody tr:nth-child(even) td { background: #FAFBFD; }
+
+/* Judul bagian dan chat */
+.dashboard-section-title { margin: 1.6rem 0 .8rem !important; }
+[data-testid="stChatMessage"] * { word-break: break-word; }
+h4 { font-size: 1.15rem !important; margin-top: 1.4rem !important; }
+h5 { font-size: 1rem !important; margin-top: 1.1rem !important; }
+@media (max-width: 900px) {
+    [data-testid="stMainBlockContainer"], .block-container { padding-top: 4.2rem !important; }
+    [data-testid="stMetricValue"] { font-size: 1.4rem !important; }
+}
+"""
+
+CSS_BERSIH = CSS_DESAIN.replace("<style>", "").replace("</style>", "")
+st.html("<style>\n" + STYLE_ROOT + "\n" + CSS_BERSIH + "\n" + CSS_DASHBOARD_REFERENCE + "\n" + CSS_NAVBAR_BIRU + "\n" + CSS_HEADER_AMAN + "\n" + CSS_KONTRAS_LIGHT + "\n" + CSS_CHAT_RAPI + "\n" + CSS_LIGHT_SOFT + "\n" + CSS_PERBAIKAN_TAMPILAN + "\n</style>")
+
+
+
+# =====================================================
+# HELPER TAMPILAN: tabel HTML agar teks panjang tidak terpotong
+# =====================================================
+def tabel_html(df):
+    import html as _html
+    if df is None or df.empty:
+        return ""
+    kepala = "".join(f"<th>{_html.escape(str(c))}</th>" for c in df.columns)
+    baris = []
+    for _, r in df.iterrows():
+        nilai = ["" if pd.isna(v) else str(v) for v in r.values]
+        sel = "".join(f"<td>{_html.escape(v)}</td>" for v in nilai)
+        baris.append(f"<tr>{sel}</tr>")
+    isi = "".join(baris)
+    return f'<div class="tbl-wrap"><table><thead><tr>{kepala}</tr></thead><tbody>{isi}</tbody></table></div>'
 
 
 # =====================================================
@@ -1178,7 +1290,7 @@ def tampilkan_rekomendasi(analisis, key="rekomendasi"):
         "Jumlah rekomendasi yang ditampilkan", 1, len(tabel), min(3, len(tabel)),
         key=f"{key}_limit"
     ) if len(tabel) > 1 else 1
-    st.dataframe(tabel.head(banyak), use_container_width=True, hide_index=True)
+    st.markdown(tabel_html(tabel.head(banyak)), unsafe_allow_html=True)
     st.caption(
         "Satu ulasan dapat masuk lebih dari satu kategori; jumlah persentase kategori dapat melebihi 100%. "
         "Periksa contoh ulasan dan konfirmasi bersama tim terkait sebelum menetapkan tindakan."
@@ -1776,7 +1888,7 @@ elif halaman == "Analisis Sentimen":
                 st.warning(f"{len(ulasan_skip):,} ulasan ({analisis_terakhir.get('persentase_dilewati', 0):.2f}%) tidak diprediksi. Baris tetap dipertahankan dalam hasil ekspor.")
                 ringkasan_alasan = ulasan_skip["Alasan Dilewati"].value_counts().rename_axis("Alasan").reset_index(name="Jumlah")
                 st.markdown("**Ringkasan penyebab**")
-                st.dataframe(ringkasan_alasan, use_container_width=True, hide_index=True)
+                st.markdown(tabel_html(ringkasan_alasan), unsafe_allow_html=True)
                 st.markdown("**Detail ulasan yang dilewati**")
                 st.dataframe(ulasan_skip, use_container_width=True, hide_index=True)
         with st.expander("Pratinjau hasil analisis terakhir", expanded=False):
@@ -1861,7 +1973,7 @@ elif halaman == "Analisis Keluhan":
         st.markdown("#### Ringkasan Topik dan Kata Kunci c-TF-IDF")
         ringkasan_topik = analisis.get("ringkasan_topik", pd.DataFrame())
         if ringkasan_topik is not None and not ringkasan_topik.empty:
-            st.dataframe(ringkasan_topik, use_container_width=True, hide_index=True)
+            st.markdown(tabel_html(ringkasan_topik), unsafe_allow_html=True)
         else:
             st.info(
                 "BERTopic belum menemukan kelompok topik yang memenuhi ambang clustering. "
@@ -2054,7 +2166,7 @@ elif halaman == "Perbandingan Periode":
         c2.metric(f"Ulasan {n2}", f"{b['total_valid']:,}")
         c3.metric("Perubahan proporsi negatif", f"{tabel.loc[0, 'Perubahan (poin persentase)']:+.2f} pp")
         st.markdown("##### Distribusi sentimen")
-        st.dataframe(tabel, use_container_width=True, hide_index=True)
+        st.markdown(tabel_html(tabel), unsafe_allow_html=True)
         # Dua panel terpisah agar kondisi sebelum/sesudah mudah dibandingkan.
         # Skala Y sengaja dibuat sama (0-100%) pada kedua grafik.
         st.markdown("##### Grafik sentimen sebelum dan sesudah")
@@ -2125,7 +2237,7 @@ elif halaman == "Perbandingan Periode":
             f"Frekuensi {n2}": [int(f2.get(x, 0)) for x in kategori],
         })
         keluhan_band["Selisih Frekuensi"] = keluhan_band[f"Frekuensi {n2}"] - keluhan_band[f"Frekuensi {n1}"]
-        st.dataframe(keluhan_band, use_container_width=True, hide_index=True)
+        st.markdown(tabel_html(keluhan_band), unsafe_allow_html=True)
         st.caption(
             "Frekuensi kategori berasal dari ulasan negatif yang dipetakan melalui topik BERTopic, kata kunci c-TF-IDF, dan Keyword-Based Classification. "
             "Satu ulasan bisa masuk beberapa kategori. Frekuensi bukan tingkat keparahan."
@@ -2134,7 +2246,7 @@ elif halaman == "Perbandingan Periode":
 
 
 # =====================================================
-# HALAMAN AI ANALYST: CHAT AI GENERATIF
+# REKOMENDASI PER PERIODE (bagian halaman Perbandingan Periode)
 # =====================================================
     comp_rekom = st.session_state.get("perbandingan")
     if comp_rekom is not None and all(x.get("analisis_keluhan_selesai", False) for x in comp_rekom["hasil"]):
@@ -2145,6 +2257,9 @@ elif halaman == "Perbandingan Periode":
             with st.expander(f"Rekomendasi {nama_rekom}", expanded=(idx_rekom == 1)):
                 tampilkan_rekomendasi(data_rekom, key=f"rekomendasi_periode_{idx_rekom}")
 
+# =====================================================
+# HALAMAN AI ANALYST: CHAT AI GENERATIF
+# =====================================================
 elif halaman == "AI Analyst":
     st.subheader("AI Analyst · GroqCloud")
     st.caption(
@@ -2319,7 +2434,7 @@ elif halaman == "Ekspor Data":
             ringkasan["Perubahan (pp)"] = (
                 ringkasan[f"Persentase {nama_b} (%)"] - ringkasan[f"Persentase {nama_a} (%)"]
             ).round(2)
-            st.dataframe(ringkasan, use_container_width=True, hide_index=True)
+            st.markdown(tabel_html(ringkasan), unsafe_allow_html=True)
             st.download_button(
                 "⬇ Unduh Perbandingan Sentimen (CSV)",
                 data=ringkasan.to_csv(index=False).encode("utf-8-sig"),
