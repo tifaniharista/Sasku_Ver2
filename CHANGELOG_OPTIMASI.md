@@ -52,7 +52,7 @@ Tidak ada Sastrawi atau Random Oversampling yang ditambahkan. Model tetap Logist
 ## Ekspor PDF untuk 1 dataset dan 2 dataset
 
 - Menambahkan modul `pdf_export.py` yang menggantikan fungsi `buat_pdf_tabel` lama di `app.py`.
-- Seluruh keluaran ekspor kini PDF; tidak ada ekspor CSV hasil analisis.
+- Halaman Ekspor Data menyediakan pilihan format PDF atau CSV (termasuk paket ZIP berisi seluruh CSV) untuk mode 1 dan 2 dataset. CSV memuat seluruh baris/kolom (UTF-8 BOM).
 - Menambahkan *Laporan Lengkap* (1 dataset) dan *Laporan Perbandingan Lengkap* (2 dataset) yang memuat ringkasan, interpretasi, grafik, analisis keluhan, rekomendasi, metodologi, dan lampiran.
 - Menambahkan ekspor PDF per tabel untuk kedua mode, termasuk tabel perbandingan sentimen dan kategori keluhan, serta tombol PDF pada panel "Informasi ulasan dilewati".
 - PDF dibuat on-demand (tombol Siapkan) dan di-cache di `session_state`; sebelumnya seluruh PDF dihitung ulang pada setiap rerun halaman Ekspor Data.

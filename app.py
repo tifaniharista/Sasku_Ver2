@@ -5,6 +5,7 @@ from pathlib import Path
 import joblib
 import json
 import io
+import zipfile
 from datetime import datetime
 from functools import lru_cache
 import pandas as pd
@@ -1190,83 +1191,216 @@ def tampilkan_rekomendasi(analisis, key="rekomendasi"):
 
 
 # =====================================================
-# EKSPOR PDF: TOMBOL ON-DEMAND (1 DATASET DAN 2 DATASET)
+# EKSPOR (PDF ATAU CSV): TOMBOL ON-DEMAND, 1 DAN 2 DATASET
 # =====================================================
-def tombol_pdf(kunci, label, builder, nama_file, tanda, aktif=True, hint=None, primer=False):
-    """Buat PDF hanya saat diminta, simpan di session_state, lalu tampilkan tombol unduh.
+MIME_EKSPOR = {"PDF": "application/pdf", "CSV": "text/csv", "ZIP": "application/zip"}
 
-    PDF tidak dihitung ulang pada setiap rerun Streamlit. Cache otomatis tidak berlaku
-    bila `tanda` (data/opsi) berubah, sehingga file yang diunduh selalu sesuai hasil terbaru.
+
+def csv_bytes(df):
+    """CSV UTF-8 dengan BOM agar terbuka benar di Excel."""
+    if df is None:
+        df = pd.DataFrame()
+    return df.to_csv(index=False).encode("utf-8-sig")
+
+
+def zip_csv(tabel):
+    """ZIP berisi banyak CSV. `tabel` = {nama_file_tanpa_ekstensi: DataFrame}."""
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        for nama, df in tabel.items():
+            zf.writestr(f"{nama}.csv", csv_bytes(df))
+    return buf.getvalue()
+
+
+def bangun_ekspor(fmt, judul, df, ket=None, maks_baris=None):
+    if fmt == "PDF":
+        return pdfx.buat_pdf_tabel(judul, df, ket, maks_baris)
+    return csv_bytes(df)
+
+
+def tombol_ekspor(kunci, label, builder, nama_file, tanda, fmt="PDF", aktif=True, hint=None, primer=False):
+    """Buat file hanya saat diminta, simpan di session_state, lalu tampilkan tombol unduh.
+
+    File tidak dihitung ulang pada setiap rerun Streamlit. Cache tidak berlaku bila
+    `tanda` (data/opsi) atau format berubah, sehingga unduhan selalu sesuai hasil terbaru.
     """
     cache = st.session_state.setdefault("pdf_cache", {})
-    entri = cache.get(kunci)
+    kunci_c = f"{kunci}_{fmt}"
+    entri = cache.get(kunci_c)
     if aktif and entri is not None and entri["tanda"] == tanda:
         st.download_button(
-            f"⬇ Unduh {label} (PDF)", data=entri["data"], file_name=nama_file,
-            mime="application/pdf", key=f"unduh_{kunci}", use_container_width=True,
+            f"⬇ Unduh {label} ({fmt})", data=entri["data"], file_name=nama_file,
+            mime=MIME_EKSPOR[fmt], key=f"unduh_{kunci_c}", use_container_width=True,
         )
         st.caption(f"{len(entri['data']) / 1024:,.0f} KB · dibuat {entri['waktu']}")
         return
     if not aktif:
-        st.button(f"Siapkan {label} (PDF)", key=f"siap_{kunci}", disabled=True, use_container_width=True)
+        st.button(f"Siapkan {label} ({fmt})", key=f"siap_{kunci_c}", disabled=True, use_container_width=True)
         if hint:
             st.caption(hint)
         return
-    if st.button(f"Siapkan {label} (PDF)", key=f"siap_{kunci}", use_container_width=True,
+    if st.button(f"Siapkan {label} ({fmt})", key=f"siap_{kunci_c}", use_container_width=True,
                  type="primary" if primer else "secondary"):
         try:
-            with st.spinner(f"Membuat PDF {label}..."):
+            with st.spinner(f"Membuat {fmt} {label}..."):
                 data = builder()
-            cache[kunci] = {"tanda": tanda, "data": data, "waktu": datetime.now().strftime("%H:%M:%S")}
+            cache[kunci_c] = {"tanda": tanda, "data": data, "waktu": datetime.now().strftime("%H:%M:%S")}
             berhasil = True
         except Exception as exc:
             berhasil = False
-            st.error(f"PDF {label} gagal dibuat: {exc}")
+            st.error(f"{fmt} {label} gagal dibuat: {exc}")
         if berhasil:
             st.rerun()
 
 
-def daftar_tabel_pdf(analisis, ket, kolom_tambahan, maks_baris):
-    """Daftar tabel tunggal yang dapat diekspor untuk satu hasil analisis.
+def daftar_tabel_ekspor(analisis, kolom_tambahan=()):
+    """Tabel yang dapat diekspor dari satu hasil analisis.
 
-    Setiap item: (kode, label, builder, nama_file, aktif, hint).
+    Item: (kode, label, nama_dasar, df_fn(fmt), aktif, hint). Untuk CSV, tabel
+    prediksi dan keluhan memuat seluruh kolom dan baris; PDF memakai tabel ringkas.
     """
     selesai = bool(analisis.get("analisis_keluhan_selesai", False))
     hint_keluhan = "Jalankan Analisis Keluhan terlebih dahulu."
     rekom = tabel_rekomendasi(analisis) if selesai else pd.DataFrame()
     return [
-        ("prediksi", "Hasil Prediksi Sentimen",
-         lambda: pdfx.buat_pdf_tabel("Hasil Prediksi Sentimen",
-                                     pdfx.tabel_prediksi(analisis, kolom_tambahan), ket, maks_baris),
-         "hasil_prediksi_sentimen.pdf", True, None),
-        ("distribusi", "Distribusi Sentimen",
-         lambda: pdfx.buat_pdf_tabel("Distribusi Sentimen", analisis["distribusi"], ket),
-         "distribusi_sentimen.pdf", True, None),
-        ("keluhan", "Kategorisasi Keluhan",
-         lambda: pdfx.buat_pdf_tabel("Hasil Kategorisasi Keluhan",
-                                     pdfx.tabel_keluhan(analisis), ket, maks_baris),
-         "kategorisasi_keluhan.pdf", selesai and len(analisis["keluhan"]) > 0, hint_keluhan),
-        ("frekuensi", "Frekuensi Kategori Keluhan",
-         lambda: pdfx.buat_pdf_tabel("Frekuensi Kategori Keluhan", analisis["frekuensi"], ket),
-         "frekuensi_kategori_keluhan.pdf", selesai and not analisis["frekuensi"].empty, hint_keluhan),
-        ("rekomendasi", "Rekomendasi Perbaikan Produk",
-         lambda: pdfx.buat_pdf_tabel("Rekomendasi Perbaikan Produk", rekom, ket),
-         "rekomendasi_perbaikan_produk.pdf", selesai and not rekom.empty,
+        ("prediksi", "Hasil Prediksi Sentimen", "hasil_prediksi_sentimen",
+         lambda f: pdfx.tabel_prediksi(analisis, kolom_tambahan) if f == "PDF" else analisis["hasil"],
+         True, None),
+        ("distribusi", "Distribusi Sentimen", "distribusi_sentimen",
+         lambda f: analisis["distribusi"], True, None),
+        ("keluhan", "Kategorisasi Keluhan", "kategorisasi_keluhan",
+         lambda f: pdfx.tabel_keluhan(analisis) if f == "PDF" else analisis["keluhan"],
+         selesai and len(analisis["keluhan"]) > 0, hint_keluhan),
+        ("frekuensi", "Frekuensi Kategori Keluhan", "frekuensi_kategori_keluhan",
+         lambda f: analisis["frekuensi"], selesai and not analisis["frekuensi"].empty, hint_keluhan),
+        ("rekomendasi", "Rekomendasi Perbaikan Produk", "rekomendasi_perbaikan_produk",
+         lambda f: rekom, selesai and not rekom.empty,
          hint_keluhan if not selesai else "Belum ada kategori keluhan yang teridentifikasi."),
-        ("dilewati", "Ulasan yang Dilewati",
-         lambda: pdfx.buat_pdf_tabel("Ulasan yang Dilewati", pdfx.tabel_dilewati(analisis), ket, maks_baris),
-         "ulasan_dilewati.pdf", int(analisis.get("jumlah_dilewati", 0)) > 0, "Tidak ada ulasan yang dilewati."),
+        ("dilewati", "Ulasan yang Dilewati", "ulasan_dilewati",
+         lambda f: pdfx.tabel_dilewati(analisis), int(analisis.get("jumlah_dilewati", 0)) > 0,
+         "Tidak ada ulasan yang dilewati."),
     ]
 
 
-def grid_tombol_pdf(prefix, items, tanda_dasar, awalan_file=""):
-    """Tampilkan item tabel tunggal dalam dua kolom."""
+def grid_tombol_ekspor(prefix, items, tanda_dasar, fmt, ket, maks_baris, awalan_file=""):
+    """Tampilkan item tabel tunggal dalam dua kolom, sesuai format terpilih."""
+    ekstensi = fmt.lower()
     kolom = st.columns(2)
-    for n, (kode, label, builder, nama_file, aktif, hint) in enumerate(items):
+    for n, (kode, label, dasar, df_fn, aktif, hint) in enumerate(items):
         with kolom[n % 2]:
-            tombol_pdf(f"{prefix}_{kode}", label, builder, f"{awalan_file}{nama_file}",
-                       tanda_dasar + (kode,), aktif=aktif, hint=hint)
+            tombol_ekspor(
+                f"{prefix}_{kode}", label,
+                lambda f=fmt, l=label, fn=df_fn: bangun_ekspor(f, l, fn(f), ket, maks_baris),
+                f"{awalan_file}{dasar}.{ekstensi}", tanda_dasar + (kode,), fmt=fmt, aktif=aktif, hint=hint,
+            )
 
+
+def paket_csv_items(items, awalan=""):
+    return {f"{awalan}{dasar}": fn("CSV") for _, _, dasar, fn, aktif, _ in items if aktif}
+
+
+# ---------- PAKET LENGKAP (SATU KLIK): PDF + CSV + GRAFIK + RINGKASAN ----------
+def zip_berkas(berkas):
+    """ZIP dari {path_dalam_zip: bytes}."""
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        for path, isi in berkas.items():
+            zf.writestr(path, isi)
+    return buf.getvalue()
+
+
+def _teks_baca_saya(judul, info, ringkasan, daftar_berkas):
+    baris = [judul, "=" * len(judul), "", f"Dibuat    : {datetime.now().strftime('%d-%m-%Y %H:%M')}"]
+    baris += info
+    baris += ["", "RINGKASAN HASIL", "---------------"] + ringkasan
+    baris += ["", "ISI PAKET", "---------"] + [f"- {p}" for p in sorted(daftar_berkas)]
+    baris += [
+        "", "CATATAN",
+        "-------",
+        "- File CSV memuat seluruh baris data dan terbuka benar di Excel (UTF-8).",
+        "- Laporan PDF memuat ringkasan, interpretasi, grafik, rekomendasi, dan catatan metodologi.",
+        "- Satu ulasan dapat masuk lebih dari satu kategori keluhan; frekuensi bukan tingkat keparahan.",
+        "- Hasil adalah prediksi model, bukan label manusia. Validasi sebelum dipakai untuk keputusan penting.",
+    ]
+    return "\n".join(baris).encode("utf-8-sig")
+
+
+def bangun_paket_satu(analisis, sumber, items, selesai, ada_skip):
+    slug_s = pdfx.slug(sumber)
+    berkas = {}
+    berkas[f"1_laporan/laporan_sentimen_{slug_s}.pdf"] = pdfx.buat_laporan_satu(
+        analisis, sumber,
+        narasi=narasi_satu_dataset(analisis),
+        rekomendasi=tabel_rekomendasi(analisis) if selesai else pd.DataFrame(),
+        lampiran_prediksi=True, lampiran_keluhan=selesai, lampiran_dilewati=ada_skip,
+        maks_baris=pdfx.MAKS_BARIS_DEFAULT,
+    )
+    for nama, df in paket_csv_items(items).items():
+        berkas[f"2_tabel_csv/{nama}.csv"] = csv_bytes(df)
+    berkas["3_grafik/distribusi_sentimen.png"] = pdfx.png_distribusi(analisis["distribusi"])
+    if selesai and not analisis["frekuensi"].empty:
+        berkas["3_grafik/frekuensi_kategori_keluhan.png"] = pdfx.png_frekuensi(analisis["frekuensi"])
+    berkas["BACA_SAYA.txt"] = _teks_baca_saya(
+        "PAKET HASIL ANALISIS SASKU", [f"Sumber    : {sumber}", f"Kolom ulasan: {analisis['kolom_review']}"],
+        pdfx.ringkasan_teks(analisis) + list(narasi_satu_dataset(analisis)), berkas.keys(),
+    )
+    return zip_berkas(berkas)
+
+
+def bangun_paket_dua(comp, item_banding, item_periode, slug_ab, selesai_ab):
+    nama_a, nama_b = comp["nama"]
+    hasil_ab = comp["hasil"]
+    semua_selesai = all(selesai_ab)
+    berkas = {}
+    berkas[f"1_laporan/laporan_perbandingan_{slug_ab[0]}_vs_{slug_ab[1]}.pdf"] = pdfx.buat_laporan_dua(
+        comp,
+        narasi=narasi_dua_periode(comp),
+        rekomendasi=tuple(tabel_rekomendasi(h) if ok else pd.DataFrame() for h, ok in zip(hasil_ab, selesai_ab)),
+        lampiran_prediksi=True, lampiran_keluhan=semua_selesai,
+        lampiran_dilewati=any(int(h.get("jumlah_dilewati", 0)) > 0 for h in hasil_ab),
+        maks_baris=500,
+    )
+    for nama, df in paket_csv_items(item_banding).items():
+        berkas[f"2_tabel_csv/{nama}.csv"] = csv_bytes(df)
+    for idx in range(2):
+        for nama, df in paket_csv_items(item_periode[idx], f"{slug_ab[idx]}_").items():
+            berkas[f"2_tabel_csv/{nama}.csv"] = csv_bytes(df)
+    berkas["3_grafik/perbandingan_sentimen.png"] = pdfx.png_perbandingan(
+        nama_a, nama_b, hasil_ab[0]["distribusi"], hasil_ab[1]["distribusi"])
+    for idx, (nama, h) in enumerate(zip(comp["nama"], hasil_ab)):
+        berkas[f"3_grafik/distribusi_sentimen_{slug_ab[idx]}.png"] = pdfx.png_distribusi(h["distribusi"])
+        if selesai_ab[idx] and not h["frekuensi"].empty:
+            berkas[f"3_grafik/frekuensi_keluhan_{slug_ab[idx]}.png"] = pdfx.png_frekuensi(
+                h["frekuensi"], f"Frekuensi kategori keluhan: {pdfx.bersihkan(nama, 30)}")
+    ringkasan = []
+    for nama, h in zip(comp["nama"], hasil_ab):
+        ringkasan += [f"[{nama}]"] + ["  " + x for x in pdfx.ringkasan_teks(h)] + [""]
+    ringkasan += list(narasi_dua_periode(comp))
+    berkas["BACA_SAYA.txt"] = _teks_baca_saya(
+        "PAKET PERBANDINGAN PERIODE SASKU",
+        [f"Periode 1 : {nama_a}", f"Periode 2 : {nama_b}"], ringkasan, berkas.keys(),
+    )
+    return zip_berkas(berkas)
+
+
+def unduh_paket_lengkap(kunci, tanda, builder, nama_file):
+    """Satu klik: paket disiapkan otomatis (di-cache per hasil analisis), lalu langsung diunduh."""
+    cache = st.session_state.setdefault("pdf_cache", {})
+    entri = cache.get(kunci)
+    if entri is None or entri["tanda"] != tanda:
+        try:
+            with st.spinner("Menyiapkan paket lengkap (laporan PDF, CSV, grafik)..."):
+                data = builder()
+            entri = {"tanda": tanda, "data": data, "waktu": datetime.now().strftime("%H:%M:%S")}
+            cache[kunci] = entri
+        except Exception as exc:
+            st.error(f"Paket lengkap gagal dibuat: {exc}")
+            return
+    st.download_button(
+        "⬇ Unduh Paket Lengkap (ZIP)", data=entri["data"], file_name=nama_file,
+        mime=MIME_EKSPOR["ZIP"], key=f"unduh_{kunci}", use_container_width=True, type="primary",
+    )
+    st.caption(f"{len(entri['data']) / 1024:,.0f} KB · disiapkan {entri['waktu']}")
 
 
 # =====================================================
@@ -1864,13 +1998,16 @@ elif halaman == "Analisis Sentimen":
                 st.dataframe(ringkasan_alasan, use_container_width=True, hide_index=True)
                 st.markdown("**Detail ulasan yang dilewati**")
                 st.dataframe(ulasan_skip, use_container_width=True, hide_index=True)
-                tombol_pdf(
-                    "panel_dilewati", "Daftar Ulasan yang Dilewati",
-                    lambda: pdfx.buat_pdf_tabel(
-                        "Ulasan yang Dilewati", ulasan_skip,
-                        f"Sumber: {st.session_state.get('sumber_analisis', 'dataset')}"),
-                    "ulasan_dilewati.pdf", (pdfx.tanda_analisis(analisis_terakhir),),
-                )
+                p1, p2 = st.columns(2)
+                for kol, fmt_p in ((p1, "PDF"), (p2, "CSV")):
+                    with kol:
+                        tombol_ekspor(
+                            "panel_dilewati", "Daftar Ulasan yang Dilewati",
+                            lambda f=fmt_p: bangun_ekspor(
+                                f, "Ulasan yang Dilewati", ulasan_skip,
+                                f"Sumber: {st.session_state.get('sumber_analisis', 'dataset')}"),
+                            f"ulasan_dilewati.{fmt_p.lower()}", (pdfx.tanda_analisis(analisis_terakhir),), fmt=fmt_p,
+                        )
         with st.expander("Pratinjau hasil analisis terakhir", expanded=False):
             st.caption("Sumber: " + st.session_state.get("sumber_analisis", "Dataset sebelumnya"))
             st.dataframe(analisis_terakhir["hasil"].head(20), use_container_width=True, hide_index=True)
@@ -2386,14 +2523,24 @@ elif halaman == "AI Analyst":
     )
 
 # =====================================================
-# 13. HALAMAN EKSPOR DATA (PDF) - 1 DATASET DAN 2 DATASET
+# 13. HALAMAN EKSPOR DATA (PDF ATAU CSV) - 1 DATASET DAN 2 DATASET
 # =====================================================
 elif halaman == "Ekspor Data":
-    st.subheader("Ekspor Hasil Analisis (PDF)")
-    st.caption(
-        "Seluruh hasil ekspor berformat PDF dan tersedia untuk mode 1 dataset maupun 2 periode. "
-        "PDF dibuat saat tombol Siapkan ditekan, lalu tombol unduh muncul."
+    st.subheader("Ekspor Hasil Analisis")
+    slot_paket = st.container()  # diisi di bawah setelah data siap
+    st.markdown("#### Ekspor per format")
+    fmt = st.radio(
+        "Format ekspor", ["PDF", "CSV"], horizontal=True, key="ekspor_format",
+        help="PDF: laporan siap baca dengan ringkasan dan grafik. CSV: data tabel lengkap untuk diolah lagi di Excel/Python.",
     )
+    if fmt == "PDF":
+        st.caption("PDF dibuat saat tombol Siapkan ditekan, lalu tombol unduh muncul. Berlaku untuk mode 1 maupun 2 periode.")
+    else:
+        st.caption(
+            "CSV (UTF-8, terbuka benar di Excel) memuat seluruh baris tanpa pembatasan; tabel prediksi dan keluhan "
+            "menyertakan semua kolom dataset. Tersedia juga paket ZIP berisi seluruh tabel."
+        )
+    ekstensi = fmt.lower()
     tgl_file = datetime.now().strftime("%Y%m%d")
 
     # ---------------------------------------------
@@ -2409,78 +2556,107 @@ elif halaman == "Ekspor Data":
         hasil_ab = comp["hasil"]
         selesai_ab = [bool(h.get("analisis_keluhan_selesai", False)) for h in hasil_ab]
         slug_ab = [pdfx.slug(nama_a, "periode1"), pdfx.slug(nama_b, "periode2")]
+        ket_banding = f"Periode yang dibandingkan: {nama_a} dan {nama_b}"
 
-        st.markdown("#### Opsi laporan")
-        o1, o2 = st.columns([1, 2])
-        with o1:
-            maks_baris = st.slider(
-                "Batas baris per tabel lampiran", 100, pdfx.MAKS_BARIS_BATAS, 500, step=100,
-                key="ekspor_dua_maks_baris",
-                help="Membatasi baris pada lampiran agar PDF cepat dibuat dan ukurannya wajar.",
-            )
-        with o2:
-            l1, l2, l3 = st.columns(3)
-            lamp_pred = l1.checkbox("Lampiran hasil prediksi", value=False, key="ekspor_dua_lamp_pred")
-            lamp_kel = l2.checkbox("Lampiran kategorisasi keluhan", value=False, key="ekspor_dua_lamp_kel",
-                                   disabled=not all(selesai_ab))
-            lamp_skip = l3.checkbox("Lampiran ulasan dilewati", value=False, key="ekspor_dua_lamp_skip")
+        maks_baris, lamp_pred, lamp_kel, lamp_skip = 500, False, False, False
+        if fmt == "PDF":
+            st.markdown("#### Opsi laporan")
+            o1, o2 = st.columns([1, 2])
+            with o1:
+                maks_baris = st.slider(
+                    "Batas baris per tabel lampiran", 100, pdfx.MAKS_BARIS_BATAS, 500, step=100,
+                    key="ekspor_dua_maks_baris",
+                    help="Membatasi baris pada lampiran agar PDF cepat dibuat dan ukurannya wajar.",
+                )
+            with o2:
+                l1, l2, l3 = st.columns(3)
+                lamp_pred = l1.checkbox("Lampiran hasil prediksi", value=False, key="ekspor_dua_lamp_pred")
+                lamp_kel = l2.checkbox("Lampiran kategorisasi keluhan", value=False, key="ekspor_dua_lamp_kel",
+                                       disabled=not all(selesai_ab))
+                lamp_skip = l3.checkbox("Lampiran ulasan dilewati", value=False, key="ekspor_dua_lamp_skip")
 
         tanda_dua = (
             pdfx.tanda_analisis(hasil_ab[0]), pdfx.tanda_analisis(hasil_ab[1]),
             nama_a, nama_b, maks_baris, lamp_pred, lamp_kel and all(selesai_ab), lamp_skip,
         )
+        item_banding = [
+            ("dua_banding_sentimen", "Perbandingan Sentimen", f"perbandingan_sentimen",
+             lambda f: pdfx.tabel_perbandingan_sentimen(comp), True, None),
+            ("dua_banding_keluhan", "Perbandingan Kategori Keluhan", f"perbandingan_keluhan",
+             lambda f: pdfx.tabel_perbandingan_keluhan(comp), all(selesai_ab),
+             "Jalankan analisis keluhan untuk kedua periode terlebih dahulu."),
+        ]
+        item_periode = [daftar_tabel_ekspor(h) for h in hasil_ab]
 
-        def _laporan_dua():
-            return pdfx.buat_laporan_dua(
-                comp,
-                narasi=narasi_dua_periode(comp),
-                rekomendasi=tuple(tabel_rekomendasi(h) if ok else pd.DataFrame()
-                                  for h, ok in zip(hasil_ab, selesai_ab)),
-                lampiran_prediksi=lamp_pred,
-                lampiran_keluhan=lamp_kel and all(selesai_ab),
-                lampiran_dilewati=lamp_skip,
-                maks_baris=maks_baris,
-            )
-
-        st.markdown("#### Laporan lengkap perbandingan")
-        st.caption(
-            "Ringkasan kedua periode, interpretasi, grafik perbandingan sentimen, perbandingan kategori keluhan, "
-            "rincian dan rekomendasi tiap periode, catatan metodologi, serta lampiran sesuai pilihan."
-        )
-        tombol_pdf(
-            "laporan_dua", "Laporan Perbandingan Lengkap", _laporan_dua,
-            f"laporan_perbandingan_{slug_ab[0]}_vs_{slug_ab[1]}_{tgl_file}.pdf", tanda_dua, primer=True,
-        )
-        if not all(selesai_ab):
+        with slot_paket:
+            st.markdown("#### Unduh semua hasil sekaligus")
             st.caption(
-                "Analisis keluhan belum dijalankan untuk kedua periode, sehingga bagian keluhan dan rekomendasi "
-                "pada laporan akan berisi keterangan belum tersedia. Jalankannya di menu Perbandingan Periode."
+                "Satu file ZIP berisi laporan perbandingan (PDF), seluruh tabel (CSV) kedua periode, grafik (PNG), "
+                "dan ringkasan BACA_SAYA.txt."
+            )
+            unduh_paket_lengkap(
+                "paket_lengkap_dua", tanda_dua[:4],
+                lambda: bangun_paket_dua(comp, item_banding, item_periode, slug_ab, selesai_ab),
+                f"paket_lengkap_{slug_ab[0]}_vs_{slug_ab[1]}_{tgl_file}.zip",
+            )
+            if not all(selesai_ab):
+                st.caption("Analisis keluhan belum dijalankan untuk kedua periode; bagian keluhan dan rekomendasi tidak ikut disertakan.")
+            st.divider()
+
+        if fmt == "PDF":
+            def _laporan_dua():
+                return pdfx.buat_laporan_dua(
+                    comp,
+                    narasi=narasi_dua_periode(comp),
+                    rekomendasi=tuple(tabel_rekomendasi(h) if ok else pd.DataFrame()
+                                      for h, ok in zip(hasil_ab, selesai_ab)),
+                    lampiran_prediksi=lamp_pred,
+                    lampiran_keluhan=lamp_kel and all(selesai_ab),
+                    lampiran_dilewati=lamp_skip,
+                    maks_baris=maks_baris,
+                )
+            st.markdown("#### Laporan lengkap perbandingan")
+            st.caption(
+                "Ringkasan kedua periode, interpretasi, grafik perbandingan sentimen, perbandingan kategori keluhan, "
+                "rincian dan rekomendasi tiap periode, catatan metodologi, serta lampiran sesuai pilihan."
+            )
+            tombol_ekspor(
+                "laporan_dua", "Laporan Perbandingan Lengkap", _laporan_dua,
+                f"laporan_perbandingan_{slug_ab[0]}_vs_{slug_ab[1]}_{tgl_file}.pdf", tanda_dua, fmt="PDF", primer=True,
+            )
+            if not all(selesai_ab):
+                st.caption(
+                    "Analisis keluhan belum dijalankan untuk kedua periode, sehingga bagian keluhan dan rekomendasi "
+                    "pada laporan akan berisi keterangan belum tersedia."
+                )
+        else:
+            def _paket_dua():
+                paket = paket_csv_items(item_banding)
+                for idx in range(2):
+                    paket.update(paket_csv_items(item_periode[idx], f"{slug_ab[idx]}_"))
+                return zip_csv({k: fn for k, fn in paket.items()})
+            st.markdown("#### Paket semua tabel")
+            st.caption("ZIP berisi CSV perbandingan dan seluruh tabel kedua periode yang sudah tersedia.")
+            tombol_ekspor(
+                "paket_dua", "Paket Semua Tabel", _paket_dua,
+                f"paket_perbandingan_{slug_ab[0]}_vs_{slug_ab[1]}_{tgl_file}.zip", tanda_dua[:4], fmt="ZIP", primer=True,
             )
 
         st.markdown("#### Tabel perbandingan")
-        ket_banding = f"Periode yang dibandingkan: {nama_a} dan {nama_b}"
-        kiri, kanan = st.columns(2)
-        with kiri:
-            tombol_pdf(
-                "dua_banding_sentimen", "Perbandingan Sentimen",
-                lambda: pdfx.buat_pdf_tabel("Perbandingan Sentimen Antarperiode",
-                                            pdfx.tabel_perbandingan_sentimen(comp), ket_banding),
-                f"perbandingan_sentimen_{tgl_file}.pdf", tanda_dua[:4],
-            )
-        with kanan:
-            tombol_pdf(
-                "dua_banding_keluhan", "Perbandingan Kategori Keluhan",
-                lambda: pdfx.buat_pdf_tabel("Perbandingan Frekuensi Kategori Keluhan",
-                                            pdfx.tabel_perbandingan_keluhan(comp), ket_banding),
-                f"perbandingan_keluhan_{tgl_file}.pdf", tanda_dua[:4], aktif=all(selesai_ab),
-                hint="Jalankan analisis keluhan untuk kedua periode terlebih dahulu.",
-            )
+        kolom_b = st.columns(2)
+        for n, (kode, label, dasar, fn, aktif, hint) in enumerate(item_banding):
+            with kolom_b[n]:
+                tombol_ekspor(
+                    kode, label,
+                    lambda f=fmt, l=label, fn=fn: bangun_ekspor(f, l, fn(f), ket_banding),
+                    f"{dasar}_{tgl_file}.{ekstensi}", tanda_dua[:4], fmt=fmt, aktif=aktif, hint=hint,
+                )
 
         for idx, (nama, h) in enumerate(zip(comp["nama"], hasil_ab)):
             st.markdown(f"#### Tabel periode {idx + 1}: {nama}")
-            grid_tombol_pdf(
-                f"p{idx}", daftar_tabel_pdf(h, f"Periode: {nama}", (), maks_baris),
-                (pdfx.tanda_analisis(h), nama, maks_baris), awalan_file=f"{slug_ab[idx]}_",
+            grid_tombol_ekspor(
+                f"p{idx}", item_periode[idx], (pdfx.tanda_analisis(h), nama, maks_baris), fmt,
+                f"Periode: {nama}", maks_baris, awalan_file=f"{slug_ab[idx]}_",
             )
         st.stop()
 
@@ -2497,63 +2673,88 @@ elif halaman == "Ekspor Data":
     ada_skip = int(analisis.get("jumlah_dilewati", 0)) > 0
     slug_sumber = pdfx.slug(sumber)
 
-    st.markdown("#### Opsi laporan")
-    o1, o2 = st.columns(2)
-    with o1:
-        maks_baris = st.slider(
-            "Batas baris per tabel lampiran", 100, pdfx.MAKS_BARIS_BATAS, pdfx.MAKS_BARIS_DEFAULT, step=100,
-            key="ekspor_maks_baris",
-            help="Membatasi baris pada lampiran/tabel agar PDF cepat dibuat dan ukurannya wajar.",
-        )
-    with o2:
-        kolom_lain = [c for c in analisis["hasil"].columns
-                      if c not in (analisis["kolom_review"], "prediksi_sentimen", "alasan_dilewati")]
-        sidik = hashlib.md5("|".join(map(str, kolom_lain)).encode("utf-8")).hexdigest()[:8]
-        kolom_tambahan = st.multiselect(
-            "Kolom tambahan pada tabel prediksi (maks. 3)", kolom_lain, max_selections=3,
-            key=f"ekspor_kolom_tambahan_{sidik}",
-            help="Kolom ulasan dan prediksi sentimen selalu disertakan.",
-        ) if kolom_lain else []
-    l1, l2, l3 = st.columns(3)
-    lamp_pred = l1.checkbox("Lampiran hasil prediksi", value=True, key="ekspor_lamp_pred")
-    lamp_kel = l2.checkbox("Lampiran kategorisasi keluhan", value=True, key="ekspor_lamp_kel", disabled=not selesai)
-    lamp_skip = l3.checkbox("Lampiran ulasan dilewati", value=True, key="ekspor_lamp_skip", disabled=not ada_skip)
+    maks_baris, kolom_tambahan = pdfx.MAKS_BARIS_DEFAULT, []
+    lamp_pred, lamp_kel, lamp_skip = True, True, True
+    if fmt == "PDF":
+        st.markdown("#### Opsi laporan")
+        o1, o2 = st.columns(2)
+        with o1:
+            maks_baris = st.slider(
+                "Batas baris per tabel lampiran", 100, pdfx.MAKS_BARIS_BATAS, pdfx.MAKS_BARIS_DEFAULT, step=100,
+                key="ekspor_maks_baris",
+                help="Membatasi baris pada lampiran/tabel agar PDF cepat dibuat dan ukurannya wajar.",
+            )
+        with o2:
+            kolom_lain = [c for c in analisis["hasil"].columns
+                          if c not in (analisis["kolom_review"], "prediksi_sentimen", "alasan_dilewati")]
+            sidik = hashlib.md5("|".join(map(str, kolom_lain)).encode("utf-8")).hexdigest()[:8]
+            kolom_tambahan = st.multiselect(
+                "Kolom tambahan pada tabel prediksi (maks. 3)", kolom_lain, max_selections=3,
+                key=f"ekspor_kolom_tambahan_{sidik}",
+                help="Kolom ulasan dan prediksi sentimen selalu disertakan.",
+            ) if kolom_lain else []
+        l1, l2, l3 = st.columns(3)
+        lamp_pred = l1.checkbox("Lampiran hasil prediksi", value=True, key="ekspor_lamp_pred")
+        lamp_kel = l2.checkbox("Lampiran kategorisasi keluhan", value=True, key="ekspor_lamp_kel", disabled=not selesai)
+        lamp_skip = l3.checkbox("Lampiran ulasan dilewati", value=True, key="ekspor_lamp_skip", disabled=not ada_skip)
 
     tanda_satu = (
         pdfx.tanda_analisis(analisis), sumber, maks_baris, tuple(kolom_tambahan),
         lamp_pred, lamp_kel and selesai, lamp_skip and ada_skip,
     )
+    items = daftar_tabel_ekspor(analisis, tuple(kolom_tambahan))
 
-    def _laporan_satu():
-        return pdfx.buat_laporan_satu(
-            analisis, sumber,
-            narasi=narasi_satu_dataset(analisis),
-            rekomendasi=tabel_rekomendasi(analisis) if selesai else pd.DataFrame(),
-            lampiran_prediksi=lamp_pred,
-            lampiran_keluhan=lamp_kel and selesai,
-            lampiran_dilewati=lamp_skip and ada_skip,
-            maks_baris=maks_baris,
-            kolom_tambahan=tuple(kolom_tambahan),
-        )
-
-    st.markdown("#### Laporan lengkap")
-    st.caption(
-        "Ringkasan, interpretasi, distribusi sentimen dengan grafik, kualitas data, analisis keluhan, "
-        "rekomendasi perbaikan, catatan metodologi, dan lampiran data sesuai pilihan."
-    )
-    tombol_pdf(
-        "laporan_satu", "Laporan Lengkap", _laporan_satu,
-        f"laporan_sentimen_{slug_sumber}_{tgl_file}.pdf", tanda_satu, primer=True,
-    )
-    if not selesai:
+    with slot_paket:
+        st.markdown("#### Unduh semua hasil sekaligus")
         st.caption(
-            "Analisis keluhan belum dijalankan, sehingga bagian keluhan dan rekomendasi akan berisi keterangan "
-            "belum tersedia. Jalankan menu Analisis Keluhan bila ingin menyertakannya."
+            "Satu file ZIP berisi laporan lengkap (PDF), seluruh tabel (CSV), grafik (PNG), "
+            "dan ringkasan BACA_SAYA.txt."
+        )
+        unduh_paket_lengkap(
+            "paket_lengkap_satu", tanda_satu[:2],
+            lambda: bangun_paket_satu(analisis, sumber, daftar_tabel_ekspor(analisis), selesai, ada_skip),
+            f"paket_lengkap_{slug_sumber}_{tgl_file}.zip",
+        )
+        if not selesai:
+            st.caption("Analisis keluhan belum dijalankan; bagian keluhan dan rekomendasi tidak ikut disertakan.")
+        st.divider()
+
+    if fmt == "PDF":
+        def _laporan_satu():
+            return pdfx.buat_laporan_satu(
+                analisis, sumber,
+                narasi=narasi_satu_dataset(analisis),
+                rekomendasi=tabel_rekomendasi(analisis) if selesai else pd.DataFrame(),
+                lampiran_prediksi=lamp_pred,
+                lampiran_keluhan=lamp_kel and selesai,
+                lampiran_dilewati=lamp_skip and ada_skip,
+                maks_baris=maks_baris,
+                kolom_tambahan=tuple(kolom_tambahan),
+            )
+        st.markdown("#### Laporan lengkap")
+        st.caption(
+            "Ringkasan, interpretasi, distribusi sentimen dengan grafik, kualitas data, analisis keluhan, "
+            "rekomendasi perbaikan, catatan metodologi, dan lampiran data sesuai pilihan."
+        )
+        tombol_ekspor(
+            "laporan_satu", "Laporan Lengkap", _laporan_satu,
+            f"laporan_sentimen_{slug_sumber}_{tgl_file}.pdf", tanda_satu, fmt="PDF", primer=True,
+        )
+        if not selesai:
+            st.caption(
+                "Analisis keluhan belum dijalankan, sehingga bagian keluhan dan rekomendasi akan berisi keterangan "
+                "belum tersedia. Jalankan menu Analisis Keluhan bila ingin menyertakannya."
+            )
+    else:
+        st.markdown("#### Paket semua tabel")
+        st.caption("ZIP berisi seluruh tabel CSV yang sudah tersedia dari hasil analisis.")
+        tombol_ekspor(
+            "paket_satu", "Paket Semua Tabel", lambda: zip_csv(paket_csv_items(items)),
+            f"paket_hasil_{slug_sumber}_{tgl_file}.zip", tanda_satu[:2], fmt="ZIP", primer=True,
         )
 
     st.markdown("#### Tabel terpisah")
-    grid_tombol_pdf(
-        "satu", daftar_tabel_pdf(analisis, f"Sumber: {sumber}", tuple(kolom_tambahan), maks_baris),
-        (pdfx.tanda_analisis(analisis), sumber, maks_baris, tuple(kolom_tambahan)),
-        awalan_file=f"{slug_sumber}_",
+    grid_tombol_ekspor(
+        "satu", items, (pdfx.tanda_analisis(analisis), sumber, maks_baris, tuple(kolom_tambahan)), fmt,
+        f"Sumber: {sumber}", maks_baris, awalan_file=f"{slug_sumber}_",
     )

@@ -54,7 +54,7 @@ Optimasi tersebut tidak mengubah parameter model atau urutan fitur TF-IDF pada a
 
 ## Informasi ulasan yang dilewati
 
-Setelah prediksi selesai, buka panel **Informasi ulasan dilewati** pada halaman Analisis Sentimen. Panel ini menampilkan jumlah dan persentase baris yang tidak diprediksi, ringkasan alasan, nomor baris sumber, teks ulasan asli, serta tombol ekspor PDF. Penyebab dicatat pada saat preprocessing: teks kosong/spasi atau teks yang menjadi kosong setelah pembersihan (misalnya hanya angka, emoji, URL, atau simbol). Baris yang dilewati tetap dipertahankan pada tabel hasil dengan status `tidak tersedia` dan kolom `alasan_dilewati`.
+Setelah prediksi selesai, buka panel **Informasi ulasan dilewati** pada halaman Analisis Sentimen. Panel ini menampilkan jumlah dan persentase baris yang tidak diprediksi, ringkasan alasan, nomor baris sumber, teks ulasan asli, serta tombol ekspor PDF dan CSV. Penyebab dicatat pada saat preprocessing: teks kosong/spasi atau teks yang menjadi kosong setelah pembersihan (misalnya hanya angka, emoji, URL, atau simbol). Baris yang dilewati tetap dipertahankan pada tabel hasil dengan status `tidak tersedia` dan kolom `alasan_dilewati`.
 
 
 ## Analisis keluhan: catatan implementasi
@@ -77,21 +77,20 @@ Lihat `METODE_ANALISIS_KELUHAN.md` untuk uraian alur BERTopic, c-TF-IDF, Keyword
 AI Analyst mendukung pertanyaan bebas seputar dataset aktif, tidak terbatas pada daftar contoh atau laporan otomatis. Konteks yang diberikan mencakup profil kolom, tipe data, jumlah kosong/terisi, jumlah nilai unik, statistik numerik dasar, distribusi sentimen, contoh ulasan terpilih, serta ringkasan BERTopic/c-TF-IDF bila tersedia. AI harus menyatakan secara terbuka bila pertanyaan memerlukan baris atau nilai yang tidak ada di konteks ringkasan; AI tidak boleh mengaku telah membaca seluruh isi dataset jika hanya ringkasan yang dikirim.
 
 
-## Ekspor hasil ke PDF (1 dataset dan 2 dataset)
+## Ekspor hasil: pilihan PDF atau CSV (1 dataset dan 2 dataset)
 
-Seluruh hasil pengolahan diekspor dalam format **PDF** (bukan CSV) melalui menu **Ekspor Data**, baik pada mode **1 Periode** maupun **2 Periode**. Logika PDF berada di `pdf_export.py`.
+Menu **Ekspor Data** menyediakan pemilih **Format ekspor: PDF / CSV** pada mode **1 Periode** maupun **2 Periode**. Logika PDF berada di `pdf_export.py`.
 
-**Cara pakai:** buka menu `Ekspor Data` → atur opsi (batas baris lampiran, kolom tambahan, lampiran) → tekan `Siapkan ... (PDF)` → tekan `Unduh ... (PDF)`. PDF dibuat hanya saat tombol Siapkan ditekan sehingga halaman tidak melambat; hasilnya disimpan sementara selama data dan opsi tidak berubah.
+**Cara pakai:** buka `Ekspor Data` → pilih format → tekan `Siapkan ...` → tekan `Unduh ...`. File dibuat hanya saat tombol Siapkan ditekan sehingga halaman tidak melambat, dan disimpan sementara selama data/opsi tidak berubah.
 
-**Mode 1 dataset**
-- *Laporan Lengkap*: ringkasan, interpretasi, distribusi sentimen + grafik, kualitas data, analisis keluhan (frekuensi + grafik + ringkasan topik BERTopic), rekomendasi perbaikan, catatan metodologi, dan lampiran (hasil prediksi, kategorisasi keluhan, ulasan dilewati).
-- *Tabel terpisah*: hasil prediksi, distribusi sentimen, kategorisasi keluhan, frekuensi keluhan, rekomendasi, ulasan dilewati.
+**Format PDF** (laporan siap baca)
+- *Laporan Lengkap* (1 dataset) / *Laporan Perbandingan Lengkap* (2 dataset): ringkasan, interpretasi, grafik sentimen, kualitas data, analisis keluhan, rekomendasi, catatan metodologi, dan lampiran opsional.
+- Tabel terpisah: prediksi, distribusi, kategorisasi keluhan, frekuensi keluhan, rekomendasi, ulasan dilewati; mode 2 periode menambah perbandingan sentimen dan kategori keluhan.
+- Tabel besar dibatasi (default 1.000 baris; 500 pada mode 2 periode; maks. 5.000). Teks berisi `<`, `>`, `&` aman; emoji dan karakter yang tidak didukung font tidak ditampilkan.
 
-**Mode 2 dataset**
-- *Laporan Perbandingan Lengkap*: ringkasan kedua periode, interpretasi, perbandingan distribusi sentimen + grafik (selisih dalam poin persentase), perbandingan kategori keluhan, rincian dan rekomendasi tiap periode, catatan metodologi, serta lampiran opsional.
-- *Tabel perbandingan* (sentimen dan kategori keluhan) dan *tabel terpisah per periode*.
+**Format CSV** (data untuk diolah lagi)
+- Tabel yang sama dengan PDF, tetapi seluruh baris tanpa pembatasan; tabel prediksi dan keluhan memuat semua kolom dataset asli.
+- Encoding UTF-8 dengan BOM sehingga terbuka benar di Excel.
+- *Paket Semua Tabel* (ZIP berisi seluruh CSV yang tersedia) untuk 1 maupun 2 dataset.
 
-**Catatan teknis**
-- Bagian keluhan dan rekomendasi hanya terisi bila Analisis Keluhan sudah dijalankan; bila belum, laporan memuat keterangan dan tombol terkait dinonaktifkan.
-- Tabel besar dibatasi (default 1.000 baris; 500 pada mode 2 periode; maksimum 5.000) agar PDF cepat dibuat. Jumlah baris yang dipotong dicantumkan pada PDF.
-- Font DejaVu Sans (disertakan bersama matplotlib) dipakai untuk teks Unicode. Karakter yang tidak didukung font, seperti emoji, tidak ditampilkan di PDF. Teks ulasan berisi `<`, `>`, atau `&` aman diproses.
+Bagian keluhan dan rekomendasi hanya tersedia setelah Analisis Keluhan dijalankan; bila belum, tombol terkait dinonaktifkan dan laporan PDF memuat keterangan.

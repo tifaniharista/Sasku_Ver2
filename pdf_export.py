@@ -394,6 +394,32 @@ def _grafik_frekuensi(frekuensi, judul="Frekuensi kategori keluhan"):
 
 
 # -----------------------------------------------------
+# Grafik PNG mandiri (untuk paket ZIP)
+# -----------------------------------------------------
+def _png(fig, dpi=170):
+    buf = io.BytesIO()
+    fig.savefig(buf, format="png", dpi=dpi, bbox_inches="tight", facecolor="white")
+    return buf.getvalue()
+
+
+def png_distribusi(distribusi):
+    return _png(_grafik_distribusi(distribusi))
+
+
+def png_perbandingan(nama_a, nama_b, da, db):
+    return _png(_grafik_perbandingan(nama_a, nama_b, da, db))
+
+
+def png_frekuensi(frekuensi, judul="Frekuensi kategori keluhan"):
+    return _png(_grafik_frekuensi(frekuensi, judul))
+
+
+def ringkasan_teks(analisis):
+    """Ringkasan angka utama satu hasil analisis sebagai daftar baris teks."""
+    return [f"{k}: {v}" for k, v in _ringkasan_kualitas(analisis).items()]
+
+
+# -----------------------------------------------------
 # Perakitan dokumen
 # -----------------------------------------------------
 def _bangun(judul, susun):
