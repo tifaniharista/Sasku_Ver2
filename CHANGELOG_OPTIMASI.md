@@ -47,3 +47,17 @@ Tidak ada Sastrawi atau Random Oversampling yang ditambahkan. Model tetap Logist
 - Instruksi AI membedakan jawaban langsung untuk pertanyaan spesifik dan laporan terstruktur jika diminta.
 - Menegaskan batas konteks: AI tidak boleh mengarang atau mengklaim telah memeriksa seluruh baris jika konteks hanya berisi ringkasan dan contoh terpilih.
 - Memperbarui petunjuk halaman dan placeholder chat agar pengguna memahami bahwa pertanyaan dapat ditulis bebas.
+
+
+## Ekspor PDF untuk 1 dataset dan 2 dataset
+
+- Menambahkan modul `pdf_export.py` yang menggantikan fungsi `buat_pdf_tabel` lama di `app.py`.
+- Seluruh keluaran ekspor kini PDF; tidak ada ekspor CSV hasil analisis.
+- Menambahkan *Laporan Lengkap* (1 dataset) dan *Laporan Perbandingan Lengkap* (2 dataset) yang memuat ringkasan, interpretasi, grafik, analisis keluhan, rekomendasi, metodologi, dan lampiran.
+- Menambahkan ekspor PDF per tabel untuk kedua mode, termasuk tabel perbandingan sentimen dan kategori keluhan, serta tombol PDF pada panel "Informasi ulasan dilewati".
+- PDF dibuat on-demand (tombol Siapkan) dan di-cache di `session_state`; sebelumnya seluruh PDF dihitung ulang pada setiap rerun halaman Ekspor Data.
+- Memperbaiki kegagalan pembuatan PDF pada ulasan yang mengandung teks mirip tag (`<b>`, `<`, `&`).
+- Memperbaiki emoji/karakter non-Latin yang tampil sebagai kotak hitam dengan menggunakan font Unicode DejaVu Sans dan membuang karakter yang tidak didukung.
+- Lebar kolom adaptif, header kolom tidak terpotong, dan batas baris dapat diatur (maks. 5.000) agar dataset besar tidak membekukan aplikasi.
+- Mode 2 periode: PDF keluhan/rekomendasi tidak lagi kosong tanpa penjelasan; bagian yang belum tersedia diberi keterangan dan tombolnya dinonaktifkan.
+- Model sentimen, preprocessing, BERTopic, dan AI Analyst tidak diubah.
