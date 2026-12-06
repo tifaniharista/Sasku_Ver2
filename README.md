@@ -74,7 +74,7 @@ Lihat `METODE_ANALISIS_KELUHAN.md` untuk uraian alur BERTopic, c-TF-IDF, Keyword
 
 ## AI Dataset Assistant — tanya jawab bebas
 
-AI Analyst mendukung pertanyaan bebas seputar dataset aktif, tidak terbatas pada daftar contoh atau laporan otomatis. Konteks yang diberikan mencakup profil kolom, tipe data, jumlah kosong/terisi, jumlah nilai unik, statistik numerik dasar, distribusi sentimen, contoh ulasan terpilih, serta ringkasan BERTopic/c-TF-IDF bila tersedia. AI harus menyatakan secara terbuka bila pertanyaan memerlukan baris atau nilai yang tidak ada di konteks ringkasan; AI tidak boleh mengaku telah membaca seluruh isi dataset jika hanya ringkasan yang dikirim.
+AI Analyst mendukung pertanyaan bebas **hanya seputar hasil analisis dataset aktif**, tidak terbatas pada daftar contoh atau laporan otomatis. Pertanyaan di luar itu (pengetahuan umum, coding, obrolan, dsb.) ditolak dengan pesan baku dan tidak disimpan ke riwayat percakapan. Pembatasan diterapkan lewat aturan prompt sistem berprioritas tertinggi dan penanda `[[DILUAR_KONTEKS]]` yang diganti aplikasi dengan pesan penolakan tetap. Konteks yang diberikan mencakup profil kolom, tipe data, jumlah kosong/terisi, jumlah nilai unik, statistik numerik dasar, distribusi sentimen, contoh ulasan terpilih, serta ringkasan BERTopic/c-TF-IDF bila tersedia. AI harus menyatakan secara terbuka bila pertanyaan memerlukan baris atau nilai yang tidak ada di konteks ringkasan; AI tidak boleh mengaku telah membaca seluruh isi dataset jika hanya ringkasan yang dikirim.
 
 
 ## Ekspor hasil: pilihan PDF atau CSV (1 dataset dan 2 dataset)
