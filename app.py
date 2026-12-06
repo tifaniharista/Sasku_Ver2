@@ -4,11 +4,19 @@ import re
 from pathlib import Path
 import joblib
 import json
+import io
+from datetime import datetime
 from functools import lru_cache
 import pandas as pd
 import numpy as np
 import streamlit as st
 import matplotlib.pyplot as plt
+from reportlab.lib import colors
+from reportlab.lib.enums import TA_CENTER, TA_LEFT
+from reportlab.lib.pagesizes import A4, landscape
+from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+from reportlab.lib.units import mm
+from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, PageBreak
 
 # =====================================================
 # 1. KONFIGURASI HALAMAN
@@ -468,121 +476,9 @@ CSS_NAVBAR_BIRU = """
 }
 """
 
-CSS_PERBAIKAN_TAMPILAN = """
-/* ===================================================
-   PERBAIKAN TAMPILAN: semua teks terlihat, layout rapi
-   =================================================== */
-
-/* Ruang atas konten: cukup untuk toolbar Streamlit, tidak berlebihan */
-[data-testid="stMainBlockContainer"], .block-container {
-    padding-top: 4.6rem !important;
-    padding-bottom: 3rem !important;
-}
-
-/* Hero ringkas dan tidak terpotong */
-.hero-card { min-height: 0 !important; padding: 1.2rem 1.5rem !important; align-items: flex-start !important; }
-.hero-card h2 { margin: .2rem 0 .35rem !important; font-size: 1.8rem !important; line-height: 1.2 !important; }
-.hero-card p { max-width: 780px; font-size: .95rem; }
-.hero-card .status-pill { align-self: flex-start; }
-
-/* Metric: label, nilai, delta tidak boleh terpotong (...) */
-[data-testid="stMetric"], [data-testid="stMetric"] > div { overflow: visible !important; }
-[data-testid="stMetricLabel"], [data-testid="stMetricLabel"] *,
-[data-testid="stMetricValue"], [data-testid="stMetricValue"] *,
-[data-testid="stMetricDelta"], [data-testid="stMetricDelta"] * {
-    white-space: normal !important;
-    overflow: visible !important;
-    text-overflow: clip !important;
-    word-break: break-word !important;
-    max-width: 100% !important;
-}
-[data-testid="stMetricLabel"] p { font-size: .84rem !important; line-height: 1.35 !important; color: #667085 !important; }
-[data-testid="stMetricValue"] { font-size: 1.6rem !important; line-height: 1.25 !important; }
-[data-testid="stMetricDelta"] svg { display: none !important; }
-[data-testid="stMetricDelta"], [data-testid="stMetricDelta"] * { color: #475467 !important; font-size: .8rem !important; }
-[data-testid="stMetric"] { min-height: 108px !important; height: auto !important; }
-
-/* Sidebar: teks membungkus, judul rapi */
-[data-testid="stSidebar"] h1 { font-size: 1.7rem !important; margin: 0 0 .2rem !important; }
-[data-testid="stSidebar"] [data-testid="stCaptionContainer"],
-[data-testid="stSidebar"] [data-testid="stCaptionContainer"] * { white-space: normal !important; line-height: 1.45 !important; }
-[data-testid="stSidebar"] [data-testid="stMarkdownContainer"] p { white-space: normal !important; }
-
-/* Navigasi: sembunyikan bulatan radio bawaan agar tampil sebagai menu */
-[data-testid="stSidebar"] .st-key-menu_navigasi [role="radiogroup"] label > div:first-child:not([data-testid="stMarkdownContainer"]) { display: none !important; }
-[data-testid="stSidebar"] .st-key-menu_navigasi [role="radiogroup"] label p { margin: 0 !important; font-size: 14px !important; white-space: normal !important; }
-
-/* Pilihan 1 Periode / 2 Periode: segmented control */
-[data-testid="stSidebar"] .st-key-mode_analisis [role="radiogroup"] { display: flex !important; flex-direction: row !important; gap: 6px !important; width: 100% !important; }
-[data-testid="stSidebar"] .st-key-mode_analisis [role="radiogroup"] label {
-    flex: 1 1 0 !important; justify-content: center !important; text-align: center !important;
-    padding: .45rem .3rem !important; margin: 0 !important; min-height: 38px !important;
-    background: #F1F4FA !important; border: 1px solid #D7E1F0 !important; border-left: 1px solid #D7E1F0 !important; border-radius: 9px !important;
-}
-[data-testid="stSidebar"] .st-key-mode_analisis [role="radiogroup"] label > div:first-child:not([data-testid="stMarkdownContainer"]) { display: none !important; }
-[data-testid="stSidebar"] .st-key-mode_analisis [role="radiogroup"] label p { margin: 0 !important; font-size: 13px !important; font-weight: 600 !important; }
-[data-testid="stSidebar"] .st-key-mode_analisis [role="radiogroup"] label:has(input:checked) {
-    background: #243B7A !important; border-color: #243B7A !important; border-left: 1px solid #243B7A !important;
-}
-[data-testid="stSidebar"] .st-key-mode_analisis [role="radiogroup"] label:has(input:checked),
-[data-testid="stSidebar"] .st-key-mode_analisis [role="radiogroup"] label:has(input:checked) * { color: #FFFFFF !important; }
-
-/* Tombol: teks selalu terbaca, termasuk saat nonaktif (sebelumnya putih di atas abu-abu) */
-.stButton > button:disabled, .stButton > button:disabled * {
-    background: #E5E9F0 !important; border-color: #E5E9F0 !important;
-    color: #667085 !important; -webkit-text-fill-color: #667085 !important; opacity: 1 !important;
-}
-.stButton > button p, .stDownloadButton > button p { white-space: normal !important; margin: 0 !important; }
-.stDownloadButton > button:disabled, .stDownloadButton > button:disabled * { color: #98A2B3 !important; -webkit-text-fill-color: #98A2B3 !important; opacity: 1 !important; }
-
-/* Dropdown / select / expander */
-[data-baseweb="select"] div, [data-baseweb="select"] span { color: #202A44 !important; }
-[data-baseweb="popover"] *, [role="listbox"] * { color: #202A44 !important; }
-[role="option"]:hover, [role="option"][aria-selected="true"] { background: #EEF3FA !important; }
-[data-testid="stExpander"] summary, [data-testid="stExpander"] summary * { color: #202A44 !important; white-space: normal !important; }
-[data-testid="stExpander"] summary svg { color: #243B7A !important; }
-[data-testid="stSlider"] * { color: #202A44 !important; }
-[data-testid="stJson"], [data-testid="stJson"] * { color: #202A44 !important; }
-[data-testid="stCode"] pre, [data-testid="stCode"] code { white-space: pre-wrap !important; word-break: break-word !important; }
-
-/* Tabel HTML (teks panjang membungkus, tidak terpotong) */
-.tbl-wrap { overflow-x: auto; background: #FFFFFF; border-radius: 14px; box-shadow: 0 5px 20px rgba(36,59,122,.06); margin: .4rem 0 1.1rem; }
-.tbl-wrap table { width: 100%; border-collapse: collapse; font-size: .86rem; color: #202A44; }
-.tbl-wrap th { background: #EEF3FA; color: #243B7A; text-align: left; padding: .65rem .8rem; font-weight: 700; vertical-align: bottom; white-space: normal; }
-.tbl-wrap td { padding: .65rem .8rem; border-top: 1px solid #E8ECF2; vertical-align: top; line-height: 1.5; white-space: normal; word-break: break-word; color: #202A44; }
-.tbl-wrap tbody tr:nth-child(even) td { background: #FAFBFD; }
-
-/* Judul bagian dan chat */
-.dashboard-section-title { margin: 1.6rem 0 .8rem !important; }
-[data-testid="stChatMessage"] * { word-break: break-word; }
-h4 { font-size: 1.15rem !important; margin-top: 1.4rem !important; }
-h5 { font-size: 1rem !important; margin-top: 1.1rem !important; }
-@media (max-width: 900px) {
-    [data-testid="stMainBlockContainer"], .block-container { padding-top: 4.2rem !important; }
-    [data-testid="stMetricValue"] { font-size: 1.4rem !important; }
-}
-"""
-
 CSS_BERSIH = CSS_DESAIN.replace("<style>", "").replace("</style>", "")
-st.html("<style>\n" + STYLE_ROOT + "\n" + CSS_BERSIH + "\n" + CSS_DASHBOARD_REFERENCE + "\n" + CSS_NAVBAR_BIRU + "\n" + CSS_HEADER_AMAN + "\n" + CSS_KONTRAS_LIGHT + "\n" + CSS_CHAT_RAPI + "\n" + CSS_LIGHT_SOFT + "\n" + CSS_PERBAIKAN_TAMPILAN + "\n</style>")
+st.html("<style>\n" + STYLE_ROOT + "\n" + CSS_BERSIH + "\n" + CSS_DASHBOARD_REFERENCE + "\n" + CSS_NAVBAR_BIRU + "\n" + CSS_HEADER_AMAN + "\n" + CSS_KONTRAS_LIGHT + "\n" + CSS_CHAT_RAPI + "\n" + CSS_LIGHT_SOFT + "\n</style>")
 
-
-
-# =====================================================
-# HELPER TAMPILAN: tabel HTML agar teks panjang tidak terpotong
-# =====================================================
-def tabel_html(df):
-    import html as _html
-    if df is None or df.empty:
-        return ""
-    kepala = "".join(f"<th>{_html.escape(str(c))}</th>" for c in df.columns)
-    baris = []
-    for _, r in df.iterrows():
-        nilai = ["" if pd.isna(v) else str(v) for v in r.values]
-        sel = "".join(f"<td>{_html.escape(v)}</td>" for v in nilai)
-        baris.append(f"<tr>{sel}</tr>")
-    isi = "".join(baris)
-    return f'<div class="tbl-wrap"><table><thead><tr>{kepala}</tr></thead><tbody>{isi}</tbody></table></div>'
 
 
 # =====================================================
@@ -1239,6 +1135,102 @@ SARAN_PER_KATEGORI = {
 }
 
 
+
+def buat_pdf_tabel(judul, dataframe, keterangan=None):
+    """Membuat laporan PDF berisi tabel hasil analisis, dengan halaman landscape."""
+    buffer = io.BytesIO()
+    halaman = landscape(A4)
+    doc = SimpleDocTemplate(
+        buffer, pagesize=halaman,
+        rightMargin=14 * mm, leftMargin=14 * mm,
+        topMargin=17 * mm, bottomMargin=17 * mm,
+        title=str(judul), author="SASKU"
+    )
+    styles = getSampleStyleSheet()
+    styles.add(ParagraphStyle(
+        name="SaskuTitle", parent=styles["Title"],
+        fontName="Helvetica-Bold", fontSize=16, leading=20,
+        textColor=colors.HexColor("#243B7A"), alignment=TA_LEFT,
+        spaceAfter=5 * mm
+    ))
+    styles.add(ParagraphStyle(
+        name="SaskuMeta", parent=styles["Normal"],
+        fontName="Helvetica", fontSize=8, leading=11,
+        textColor=colors.HexColor("#667085"), spaceAfter=2 * mm
+    ))
+    styles.add(ParagraphStyle(
+        name="SaskuCell", parent=styles["Normal"],
+        fontName="Helvetica", fontSize=7, leading=9,
+        textColor=colors.HexColor("#202A44"), wordWrap="CJK"
+    ))
+    styles.add(ParagraphStyle(
+        name="SaskuHeader", parent=styles["Normal"],
+        fontName="Helvetica-Bold", fontSize=7, leading=9,
+        textColor=colors.white, alignment=TA_LEFT, wordWrap="CJK"
+    ))
+
+    def aman(value):
+        if pd.isna(value):
+            return "-"
+        text = str(value)
+        # Normalisasi karakter tipografis agar kompatibel dengan font PDF bawaan.
+        text = (text.replace("–", "-").replace("—", "-")
+                    .replace("’", "'").replace("‘", "'")
+                    .replace("“", '"').replace("”", '"')
+                    .replace("…", "..."))
+        return text
+
+    story = [Paragraph("SASKU | Laporan Hasil Analisis", styles["SaskuMeta"]),
+             Paragraph(str(judul), styles["SaskuTitle"])]
+    if keterangan:
+        story.append(Paragraph(str(keterangan), styles["SaskuMeta"]))
+    story.append(Paragraph(
+        f"Tanggal pembuatan: {datetime.now().strftime('%d-%m-%Y %H:%M')} | "
+        f"Jumlah baris: {len(dataframe):,}".replace(",", "."),
+        styles["SaskuMeta"]
+    ))
+    story.append(Spacer(1, 3 * mm))
+
+    if dataframe is None or dataframe.empty:
+        story.append(Paragraph("Tidak terdapat data untuk ditampilkan.", styles["Normal"]))
+    else:
+        df = dataframe.copy()
+        headers = [Paragraph(aman(c), styles["SaskuHeader"]) for c in df.columns]
+        rows = [headers]
+        for row in df.itertuples(index=False, name=None):
+            rows.append([Paragraph(aman(value), styles["SaskuCell"]) for value in row])
+
+        tersedia = halaman[0] - doc.leftMargin - doc.rightMargin
+        jumlah_kolom = max(1, len(df.columns))
+        lebar = tersedia / jumlah_kolom
+        table = Table(rows, colWidths=[lebar] * jumlah_kolom,
+                      repeatRows=1, hAlign="LEFT")
+        table.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#243B7A")),
+            ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+            ("GRID", (0, 0), (-1, -1), 0.35, colors.HexColor("#D9E0EA")),
+            ("ROWBACKGROUNDS", (0, 1), (-1, -1),
+             [colors.white, colors.HexColor("#F5F7FA")]),
+            ("VALIGN", (0, 0), (-1, -1), "TOP"),
+            ("LEFTPADDING", (0, 0), (-1, -1), 5),
+            ("RIGHTPADDING", (0, 0), (-1, -1), 5),
+            ("TOPPADDING", (0, 0), (-1, -1), 5),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+        ]))
+        story.append(table)
+
+    def footer(canvas, document):
+        canvas.saveState()
+        canvas.setFont("Helvetica", 8)
+        canvas.setFillColor(colors.HexColor("#667085"))
+        canvas.drawString(14 * mm, 9 * mm, "SASKU - Sistem Analisis Sentimen Ulasan Pelanggan")
+        canvas.drawRightString(halaman[0] - 14 * mm, 9 * mm, f"Halaman {document.page}")
+        canvas.restoreState()
+
+    doc.build(story, onFirstPage=footer, onLaterPages=footer)
+    return buffer.getvalue()
+
+
 def tabel_rekomendasi(analisis):
     """Rangking frekuensi, tanpa menyamakan frekuensi dengan tingkat keparahan."""
     frek = analisis["frekuensi"]
@@ -1290,7 +1282,7 @@ def tampilkan_rekomendasi(analisis, key="rekomendasi"):
         "Jumlah rekomendasi yang ditampilkan", 1, len(tabel), min(3, len(tabel)),
         key=f"{key}_limit"
     ) if len(tabel) > 1 else 1
-    st.markdown(tabel_html(tabel.head(banyak)), unsafe_allow_html=True)
+    st.dataframe(tabel.head(banyak), use_container_width=True, hide_index=True)
     st.caption(
         "Satu ulasan dapat masuk lebih dari satu kategori; jumlah persentase kategori dapat melebihi 100%. "
         "Periksa contoh ulasan dan konfirmasi bersama tim terkait sebelum menetapkan tindakan."
@@ -1888,7 +1880,7 @@ elif halaman == "Analisis Sentimen":
                 st.warning(f"{len(ulasan_skip):,} ulasan ({analisis_terakhir.get('persentase_dilewati', 0):.2f}%) tidak diprediksi. Baris tetap dipertahankan dalam hasil ekspor.")
                 ringkasan_alasan = ulasan_skip["Alasan Dilewati"].value_counts().rename_axis("Alasan").reset_index(name="Jumlah")
                 st.markdown("**Ringkasan penyebab**")
-                st.markdown(tabel_html(ringkasan_alasan), unsafe_allow_html=True)
+                st.dataframe(ringkasan_alasan, use_container_width=True, hide_index=True)
                 st.markdown("**Detail ulasan yang dilewati**")
                 st.dataframe(ulasan_skip, use_container_width=True, hide_index=True)
         with st.expander("Pratinjau hasil analisis terakhir", expanded=False):
@@ -1973,7 +1965,7 @@ elif halaman == "Analisis Keluhan":
         st.markdown("#### Ringkasan Topik dan Kata Kunci c-TF-IDF")
         ringkasan_topik = analisis.get("ringkasan_topik", pd.DataFrame())
         if ringkasan_topik is not None and not ringkasan_topik.empty:
-            st.markdown(tabel_html(ringkasan_topik), unsafe_allow_html=True)
+            st.dataframe(ringkasan_topik, use_container_width=True, hide_index=True)
         else:
             st.info(
                 "BERTopic belum menemukan kelompok topik yang memenuhi ambang clustering. "
@@ -2166,7 +2158,7 @@ elif halaman == "Perbandingan Periode":
         c2.metric(f"Ulasan {n2}", f"{b['total_valid']:,}")
         c3.metric("Perubahan proporsi negatif", f"{tabel.loc[0, 'Perubahan (poin persentase)']:+.2f} pp")
         st.markdown("##### Distribusi sentimen")
-        st.markdown(tabel_html(tabel), unsafe_allow_html=True)
+        st.dataframe(tabel, use_container_width=True, hide_index=True)
         # Dua panel terpisah agar kondisi sebelum/sesudah mudah dibandingkan.
         # Skala Y sengaja dibuat sama (0-100%) pada kedua grafik.
         st.markdown("##### Grafik sentimen sebelum dan sesudah")
@@ -2237,7 +2229,7 @@ elif halaman == "Perbandingan Periode":
             f"Frekuensi {n2}": [int(f2.get(x, 0)) for x in kategori],
         })
         keluhan_band["Selisih Frekuensi"] = keluhan_band[f"Frekuensi {n2}"] - keluhan_band[f"Frekuensi {n1}"]
-        st.markdown(tabel_html(keluhan_band), unsafe_allow_html=True)
+        st.dataframe(keluhan_band, use_container_width=True, hide_index=True)
         st.caption(
             "Frekuensi kategori berasal dari ulasan negatif yang dipetakan melalui topik BERTopic, kata kunci c-TF-IDF, dan Keyword-Based Classification. "
             "Satu ulasan bisa masuk beberapa kategori. Frekuensi bukan tingkat keparahan."
@@ -2246,7 +2238,7 @@ elif halaman == "Perbandingan Periode":
 
 
 # =====================================================
-# REKOMENDASI PER PERIODE (bagian halaman Perbandingan Periode)
+# HALAMAN AI ANALYST: CHAT AI GENERATIF
 # =====================================================
     comp_rekom = st.session_state.get("perbandingan")
     if comp_rekom is not None and all(x.get("analisis_keluhan_selesai", False) for x in comp_rekom["hasil"]):
@@ -2257,9 +2249,6 @@ elif halaman == "Perbandingan Periode":
             with st.expander(f"Rekomendasi {nama_rekom}", expanded=(idx_rekom == 1)):
                 tampilkan_rekomendasi(data_rekom, key=f"rekomendasi_periode_{idx_rekom}")
 
-# =====================================================
-# HALAMAN AI ANALYST: CHAT AI GENERATIF
-# =====================================================
 elif halaman == "AI Analyst":
     st.subheader("AI Analyst · GroqCloud")
     st.caption(
@@ -2413,6 +2402,7 @@ elif halaman == "AI Analyst":
 # =====================================================
 elif halaman == "Ekspor Data":
     st.subheader("Unduh Hasil Analisis")
+    st.caption("Seluruh hasil ekspor disediakan dalam format PDF.")
 
     if mode_dua:
         comp = st.session_state.get("perbandingan")
@@ -2434,31 +2424,44 @@ elif halaman == "Ekspor Data":
             ringkasan["Perubahan (pp)"] = (
                 ringkasan[f"Persentase {nama_b} (%)"] - ringkasan[f"Persentase {nama_a} (%)"]
             ).round(2)
-            st.markdown(tabel_html(ringkasan), unsafe_allow_html=True)
+            st.dataframe(ringkasan, use_container_width=True, hide_index=True)
             st.download_button(
-                "⬇ Unduh Perbandingan Sentimen (CSV)",
-                data=ringkasan.to_csv(index=False).encode("utf-8-sig"),
-                file_name="perbandingan_sentimen.csv", mime="text/csv",
+                "⬇ Unduh Perbandingan Sentimen (PDF)",
+                data=buat_pdf_tabel(
+                    "Perbandingan Sentimen Antarperiode", ringkasan,
+                    f"Periode yang dibandingkan: {nama_a} dan {nama_b}"
+                ),
+                file_name="perbandingan_sentimen.pdf", mime="application/pdf",
                 use_container_width=True,
             )
             for nama, hasil in ((nama_a, a), (nama_b, b)):
+                label_file = "sebelum" if nama == nama_a else "sesudah"
                 st.download_button(
-                    f"⬇ Unduh Rekomendasi {nama} (CSV)",
-                    data=tabel_rekomendasi(hasil).to_csv(index=False).encode("utf-8-sig"),
-                    file_name=f"rekomendasi_{'sebelum' if nama == nama_a else 'sesudah'}.csv",
-                    mime="text/csv", use_container_width=True,
+                    f"⬇ Unduh Rekomendasi {nama} (PDF)",
+                    data=buat_pdf_tabel(
+                        f"Rekomendasi Perbaikan Produk - {nama}",
+                        tabel_rekomendasi(hasil), f"Periode: {nama}"
+                    ),
+                    file_name=f"rekomendasi_{label_file}.pdf",
+                    mime="application/pdf", use_container_width=True,
                 )
                 st.download_button(
-                    f"⬇ Unduh Hasil Prediksi {nama} (CSV)",
-                    data=hasil["hasil"].to_csv(index=False).encode("utf-8-sig"),
-                    file_name=f"hasil_periode_{'sebelum' if nama == nama_a else 'sesudah'}.csv",
-                    mime="text/csv", use_container_width=True,
+                    f"⬇ Unduh Hasil Prediksi {nama} (PDF)",
+                    data=buat_pdf_tabel(
+                        f"Hasil Prediksi Sentimen - {nama}",
+                        hasil["hasil"], f"Periode: {nama}"
+                    ),
+                    file_name=f"hasil_periode_{label_file}.pdf",
+                    mime="application/pdf", use_container_width=True,
                 )
                 st.download_button(
-                    f"⬇ Unduh Prioritas Keluhan {nama} (CSV)",
-                    data=hasil["frekuensi"].to_csv(index=False).encode("utf-8-sig"),
-                    file_name=f"keluhan_{'sebelum' if nama == nama_a else 'sesudah'}.csv",
-                    mime="text/csv", use_container_width=True,
+                    f"⬇ Unduh Prioritas Keluhan {nama} (PDF)",
+                    data=buat_pdf_tabel(
+                        f"Prioritas Keluhan - {nama}",
+                        hasil["frekuensi"], f"Periode: {nama}"
+                    ),
+                    file_name=f"keluhan_{label_file}.pdf",
+                    mime="application/pdf", use_container_width=True,
                 )
         st.stop()
 
@@ -2469,57 +2472,46 @@ elif halaman == "Ekspor Data":
             "Belum ada hasil yang bisa diunduh. "
             "Jalankan analisis terlebih dahulu."
         )
-
     else:
         hasil = analisis["hasil"]
         distribusi = analisis["distribusi"]
         keluhan = analisis["keluhan"]
         frekuensi = analisis["frekuensi"]
 
-        st.write(
-            "Pilih hasil analisis yang ingin disimpan "
-            "ke komputer."
-        )
-
+        st.write("Pilih hasil analisis yang ingin disimpan ke komputer dalam format PDF.")
         st.download_button(
-            "⬇ Unduh Rekomendasi Perbaikan Produk",
-            data=tabel_rekomendasi(analisis).to_csv(index=False).encode("utf-8-sig"),
-            file_name="rekomendasi_perbaikan_produk.csv", mime="text/csv",
+            "⬇ Unduh Rekomendasi Perbaikan Produk (PDF)",
+            data=buat_pdf_tabel(
+                "Rekomendasi Perbaikan Produk", tabel_rekomendasi(analisis)
+            ),
+            file_name="rekomendasi_perbaikan_produk.pdf", mime="application/pdf",
             use_container_width=True,
         )
 
         col1, col2 = st.columns(2)
-
         with col1:
             st.download_button(
-                "⬇ Unduh Hasil Prediksi",
-                data=hasil.to_csv(index=False).encode("utf-8-sig"),
-                file_name="hasil_prediksi_sentimen.csv",
-                mime="text/csv",
+                "⬇ Unduh Hasil Prediksi (PDF)",
+                data=buat_pdf_tabel("Hasil Prediksi Sentimen", hasil),
+                file_name="hasil_prediksi_sentimen.pdf", mime="application/pdf",
                 use_container_width=True
             )
-
             st.download_button(
-                "⬇ Unduh Distribusi Sentimen",
-                data=distribusi.to_csv(index=False).encode("utf-8-sig"),
-                file_name="distribusi_sentimen.csv",
-                mime="text/csv",
+                "⬇ Unduh Distribusi Sentimen (PDF)",
+                data=buat_pdf_tabel("Distribusi Sentimen", distribusi),
+                file_name="distribusi_sentimen.pdf", mime="application/pdf",
                 use_container_width=True
             )
-
         with col2:
             st.download_button(
-                "⬇ Unduh Kategorisasi Keluhan",
-                data=keluhan.to_csv(index=False).encode("utf-8-sig"),
-                file_name="hasil_kategorisasi_keluhan.csv",
-                mime="text/csv",
+                "⬇ Unduh Kategorisasi Keluhan (PDF)",
+                data=buat_pdf_tabel("Hasil Kategorisasi Keluhan", keluhan),
+                file_name="hasil_kategorisasi_keluhan.pdf", mime="application/pdf",
                 use_container_width=True
             )
-
             st.download_button(
-                "⬇ Unduh Frekuensi Keluhan",
-                data=frekuensi.to_csv(index=False).encode("utf-8-sig"),
-                file_name="frekuensi_kategori_keluhan.csv",
-                mime="text/csv",
+                "⬇ Unduh Frekuensi Keluhan (PDF)",
+                data=buat_pdf_tabel("Frekuensi Kategori Keluhan", frekuensi),
+                file_name="frekuensi_kategori_keluhan.pdf", mime="application/pdf",
                 use_container_width=True
             )
